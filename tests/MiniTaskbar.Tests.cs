@@ -31,6 +31,7 @@ namespace MiniTaskbar.Tests
             Run("Transparent accent avoids zero-color fallback", TestTransparentAccentColor);
             Run("Slide interpolation", TestSlideInterpolation);
             Run("WinEvent centering filter", TestWinEventCenteringFilter);
+            Run("Transparency reassert event filter", TestTransparencyReassertEventFilter);
             Run("Fullscreen monitor coverage", TestFullscreenMonitorCoverage);
             Run("Transparent accent recovery cadence", TestTransparentAccentRecoveryCadence);
 
@@ -188,6 +189,22 @@ namespace MiniTaskbar.Tests
             AssertFalse(
                 FullscreenState.CoversMonitor(new NativeRect(0, 0, 1920, 1040), monitor),
                 "A regular maximized window should not be treated as fullscreen.");
+        }
+
+        private static void TestTransparencyReassertEventFilter()
+        {
+            AssertTrue(
+                ResidentTaskbar.IsTransparencyReassertEvent(TaskbarEventKind.Centering),
+                "Application-button changes should reassert transparency.");
+            AssertTrue(
+                ResidentTaskbar.IsTransparencyReassertEvent(TaskbarEventKind.Foreground),
+                "Foreground changes should reassert transparency.");
+            AssertFalse(
+                ResidentTaskbar.IsTransparencyReassertEvent(TaskbarEventKind.ForegroundLocation),
+                "Window movement should not repeatedly reassert transparency.");
+            AssertFalse(
+                ResidentTaskbar.IsTransparencyReassertEvent(TaskbarEventKind.None),
+                "A timeout should not reassert transparency.");
         }
 
         private static void TestTransparentAccentRecoveryCadence()

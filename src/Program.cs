@@ -158,13 +158,14 @@ namespace MiniTaskbar
                 var lastShellPoll = Stopwatch.StartNew();
                 var lastCenterFallback = Stopwatch.StartNew();
                 var eventSettle = new Stopwatch();
+                var transparencySettle = new Stopwatch();
 
                 using (var backdrops = new WallpaperBackdropManager())
                 using (var events = new TaskbarEventWatcher(previous))
                 {
                     bool fullscreen = FullscreenState.IsForegroundFullscreen();
                     backdrops.SetVisible(!fullscreen);
-                    if (!backdrops.Refresh(previous, true)
+                    if (!backdrops.Refresh(previous, true, true)
                         || !TaskbarCenter.CenterImmediately(previous))
                     {
                         return 3;
@@ -177,7 +178,11 @@ namespace MiniTaskbar
                         {
                             bool settling = eventSettle.IsRunning
                                 && eventSettle.ElapsedMilliseconds < EventSettleMilliseconds;
-                            int loopWaitMilliseconds = TaskbarCenter.HasActiveAnimation || settling
+                            bool transparencySettling = transparencySettle.IsRunning
+                                && transparencySettle.ElapsedMilliseconds < EventSettleMilliseconds;
+                            int loopWaitMilliseconds = TaskbarCenter.HasActiveAnimation
+                                || settling
+                                || transparencySettling
                                 ? AnimationFrameMilliseconds
                                 : PollMilliseconds;
                             TaskbarEventKind eventKind = events.Wait(loopWaitMilliseconds);
@@ -187,13 +192,31 @@ namespace MiniTaskbar
                                 eventSettle.Restart();
                             }
 
+                            bool transparencyEvent = IsTransparencyReassertEvent(eventKind);
+                            if (transparencyEvent)
+                            {
+                                transparencySettle.Restart();
+                            }
+
                             bool currentFullscreen = FullscreenState.IsForegroundFullscreen();
-                            if (fullscreen != currentFullscreen)
+                            bool fullscreenChanged = fullscreen != currentFullscreen;
+                            if (fullscreenChanged)
                             {
                                 fullscreen = currentFullscreen;
                                 backdrops.SetVisible(!fullscreen);
+                            }
+
+                            bool transparencySettleDue = transparencySettle.IsRunning
+                                && transparencySettle.ElapsedMilliseconds >= EventSettleMilliseconds;
+                            if (fullscreenChanged || transparencyEvent || transparencySettleDue)
+                            {
                                 TaskbarAccent.Apply(current, AccentState.EnableTransparentGradient);
+                                backdrops.Refresh(current, false, true);
                                 lastApplied.Restart();
+                                if (transparencySettleDue)
+                                {
+                                    transparencySettle.Reset();
+                                }
                             }
 
                             bool taskbarsChanged = false;
@@ -217,7 +240,10 @@ namespace MiniTaskbar
 
                                 bool refreshSource =
                                     lastSourceRefresh.ElapsedMilliseconds >= SourceRefreshMilliseconds;
-                                backdrops.Refresh(current, refreshSource);
+                                backdrops.Refresh(
+                                    current,
+                                    refreshSource,
+                                    taskbarsChanged || refreshSource);
                                 if (refreshSource)
                                 {
                                     lastSourceRefresh.Restart();
@@ -277,19 +303,27 @@ namespace MiniTaskbar
 
             return true;
         }
+
+        internal static bool IsTransparencyReassertEvent(TaskbarEventKind eventKind)
+        {
+            return eventKind == TaskbarEventKind.Centering
+                || eventKind == TaskbarEventKind.Foreground;
+        }
     }
 
     internal enum TaskbarEventKind
     {
         None,
         Centering,
-        Foreground
+        Foreground,
+        ForegroundLocation
     }
 
     internal sealed class TaskbarEventWatcher : IDisposable
     {
         private readonly AutoResetEvent _centeringChanged = new AutoResetEvent(false);
         private readonly AutoResetEvent _foregroundChanged = new AutoResetEvent(false);
+        private readonly AutoResetEvent _foregroundLocationChanged = new AutoResetEvent(false);
         private readonly WaitHandle[] _waitHandles;
         private readonly ManualResetEvent _ready = new ManualResetEvent(false);
         private readonly NativeMethods.WinEventProc _callback;
@@ -306,7 +340,12 @@ namespace MiniTaskbar
         internal TaskbarEventWatcher(IList<IntPtr> taskbars)
         {
             _callback = OnWinEvent;
-            _waitHandles = new WaitHandle[] { _centeringChanged, _foregroundChanged };
+            _waitHandles = new WaitHandle[]
+            {
+                _centeringChanged,
+                _foregroundChanged,
+                _foregroundLocationChanged
+            };
             Refresh(taskbars);
             _thread = new Thread(RunMessageLoop)
             {
@@ -325,8 +364,13 @@ namespace MiniTaskbar
                 return TaskbarEventKind.Centering;
             }
 
-            return result == 1
-                ? TaskbarEventKind.Foreground
+            if (result == 1)
+            {
+                return TaskbarEventKind.Foreground;
+            }
+
+            return result == 2
+                ? TaskbarEventKind.ForegroundLocation
                 : TaskbarEventKind.None;
         }
 
@@ -375,6 +419,7 @@ namespace MiniTaskbar
             _thread.Join(5000);
             _centeringChanged.Dispose();
             _foregroundChanged.Dispose();
+            _foregroundLocationChanged.Dispose();
             _ready.Dispose();
         }
 
@@ -481,7 +526,7 @@ namespace MiniTaskbar
             if (eventType == NativeMethods.EventObjectLocationChange
                 && window == _foregroundWindow)
             {
-                _foregroundChanged.Set();
+                _foregroundLocationChanged.Set();
             }
 
             if (IsCenteringEvent(eventType) && _windows.Contains(window))
@@ -576,7 +621,7 @@ namespace MiniTaskbar
         private IntPtr _source;
         private bool _visible = true;
 
-        internal bool Refresh(IList<IntPtr> taskbars, bool refreshSource)
+        internal bool Refresh(IList<IntPtr> taskbars, bool refreshSource, bool reassert)
         {
             var activeTaskbars = new HashSet<IntPtr>(taskbars);
             var removed = new List<IntPtr>();
@@ -615,7 +660,7 @@ namespace MiniTaskbar
                     _backdrops.Add(taskbar, backdrop);
                 }
 
-                success = backdrop.Refresh(_source, refreshSource, _visible) && success;
+                success = backdrop.Refresh(_source, reassert, _visible) && success;
             }
 
             return success;

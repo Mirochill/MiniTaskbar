@@ -93,10 +93,17 @@ or moved and automatically rearms itself after an Explorer restart. When the
 button geometry changes, the group slides to its new center with a
 `180 ms` cubic ease-out transition.
 
-MiniTaskbar also watches foreground-window and geometry changes. When the
-active window covers its complete monitor, the wallpaper backing is hidden
-immediately so games and videos receive an unobstructed fullscreen surface.
-It is restored as soon as fullscreen ends.
+Relevant Explorer and foreground-window changes also reassert the transparent
+accent and wallpaper-backing Z-order immediately, then once more after a short
+settling interval. This keeps the wallpaper-only background intact when an
+application opens without doing extra style work for ordinary window
+movements.
+
+When the active window covers its complete monitor, the wallpaper backing is
+hidden immediately so games and videos receive an unobstructed fullscreen
+surface. Pressing the Windows key makes the backing available again while the
+shell UI is visible, and returning to the fullscreen application hides it
+again immediately.
 
 ## Build And Test
 

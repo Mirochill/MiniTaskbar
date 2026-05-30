@@ -1,7 +1,7 @@
 # Performance
 
 MiniTaskbar is designed to remain quiet while idle and to avoid desktop frame
-capture. This page documents the measurements collected for version `1.0.0`.
+capture. This page documents the measurements collected for version `1.0.1`.
 
 ## Design Principles
 
@@ -11,6 +11,9 @@ capture. This page documents the measurements collected for version `1.0.0`.
   application-button changes.
 - Accessibility state-only notifications are ignored because they do not
   change button geometry.
+- Application-button and real foreground changes reassert taskbar
+  transparency immediately, then once more after a short settling interval.
+  Foreground-location changes do not perform that extra style work.
 - Animation advances at approximately `60 fps` only while the application
   button group is moving.
 - Inexpensive fallback checks recover from Explorer changes without a busy
@@ -31,10 +34,10 @@ machine.
 
 ```text
 IdleSampleSeconds      : 60
-CpuPercentOfOneCore    : 0.547
-WorkingSetMiB          : 24.70
-PrivateMemoryMiB       : 22.53
-Handles                : 218
+CpuPercentOfOneCore    : 0.417
+WorkingSetMiB          : 25.18
+PrivateMemoryMiB       : 23.69
+Handles                : 219
 Threads                : 5
 BuiltExecutableBytes   : 24064
 ```
@@ -47,19 +50,22 @@ Focused probes also exercised the user-visible paths:
 TaskbarOverlayRect              : [0,1040,1920,1080]
 WallpaperSource                 : WorkerW
 CenteredApplicationGroupDeltaPx : 0
-FullscreenBackingHiddenMs       : 24
-FullscreenSurfaceClearMs        : 30
-FullscreenExitReshowMs          : 0
-AccentRecoveryMs                : 4703
+FullscreenWinKeyBackingShownMs  : <=47
+FullscreenWinKeyWallpaperMs     : <=408
+FullscreenReturnBackingHiddenMs : <=29
+AppOpenAccentRecoveryMs         : <=40
+FallbackAccentCadenceMs         : 5000
 IconOpenFirstMoveDeltaPx        : 23
 PurpleFallbackObserved          : false
 UnderlyingWindowVisible         : false
 ```
 
-The fullscreen probe used a true foreground fullscreen window. The accent
-recovery probe deliberately forced a colored taskbar state and measured the
-resident's periodic recovery. The icon probe added and removed an application
-button and observed the centered slide.
+The fullscreen probe used a true foreground fullscreen window, deliberately
+forced a purple taskbar state, pressed the Windows key, and returned to the
+fullscreen application. A separate probe forced the same purple state before
+opening an application and observed event-driven recovery before its first
+usable `40 ms` sample. The icon probe added and removed an application button
+and observed the centered slide.
 
 ## Interpretation
 
