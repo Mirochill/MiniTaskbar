@@ -67,6 +67,20 @@ opening an application and observed event-driven recovery before its first
 usable `40 ms` sample. The icon probe added and removed an application button
 and observed the centered slide.
 
+The exact executable published for `v1.0.1` was also exercised against the
+original reported path with a real foreground Chrome fullscreen window:
+
+```text
+InitialFullscreenBackingHidden  : true
+WinKeyBackingShownMs            : 46
+ForcedPurpleSample              : [255,0,255]
+AppButtonAccentRecoveryMs       : 117
+RecoveredWallpaperSample        : [101.1,56.3,56.9]
+FullscreenReturnBackingHiddenMs : 66
+FinalBackingVisible             : false
+ResidentProcesses               : 1
+```
+
 ## Interpretation
 
 Measurements depend on the machine, desktop layout, Explorer behavior, and
